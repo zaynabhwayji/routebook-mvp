@@ -335,22 +335,28 @@ class PaymentTests(RouteBookTestData):
     def test_amount_must_be_positive(self):
         sale = self.make_sale()
         self.assertRejected(
-            lambda: Payment.objects.create(sale=sale, amount_cents=0)
+            lambda: Payment.objects.create(sale=sale, amount_cents=0, actor=self.driver)
         )
 
     def test_method_must_be_cash(self):
         sale = self.make_sale()
         self.assertRejected(
-            lambda: Payment.objects.create(sale=sale, amount_cents=1000, method="CARD")
+            lambda: Payment.objects.create(sale=sale, amount_cents=1000, actor=self.driver, method="CARD")
         )
 
     def test_one_payment_per_sale(self):
         sale = self.make_sale()
-        Payment.objects.create(sale=sale, amount_cents=1000)
-        self.assertRejected(lambda: Payment.objects.create(sale=sale, amount_cents=1000))
+        Payment.objects.create(sale=sale, amount_cents=1000, actor=self.driver)
+        self.assertRejected(lambda: Payment.objects.create(sale=sale, amount_cents=1000, actor=self.driver))
+
+    def test_actor_is_required(self):
+        sale = self.make_sale()
+        self.assertRejected(
+            lambda: Payment.objects.create(sale=sale, amount_cents=1000, actor=None)
+        )
 
     def test_update_is_rejected(self):
-        payment = Payment.objects.create(sale=self.make_sale(), amount_cents=1000)
+        payment = Payment.objects.create(sale=self.make_sale(), amount_cents=1000, actor=self.driver)
         self.assertRejected(
             lambda: Payment.objects.filter(pk=payment.pk).update(amount_cents=1)
         )

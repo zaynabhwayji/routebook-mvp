@@ -273,6 +273,11 @@ class Payment(models.Model):
     method = models.CharField(
         max_length=16, choices=Method.choices, default=Method.CASH
     )
+    # Who took the cash: the driver for a sale, the supervisor for the
+    # replacement sale of a correction (review item C5).
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="payments"
+    )
     created_at = models.DateTimeField(db_default=Now(), editable=False)
 
     class Meta:

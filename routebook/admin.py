@@ -74,7 +74,7 @@ class CashMovementAdmin(ReadOnlyAdmin):
 
 @admin.register(Payment)
 class PaymentAdmin(ReadOnlyAdmin):
-    list_display = ("sale", "amount_cents", "method", "created_at")
+    list_display = ("sale", "amount_cents", "method", "actor", "created_at")
 
 
 @admin.register(Correction)
