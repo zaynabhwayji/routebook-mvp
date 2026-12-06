@@ -315,11 +315,11 @@ class StockMovement(models.Model):
         editable=False,
         db_default=next_value_from(STOCK_MOVEMENT_SEQUENCE),
     )
+    # No product column: the product is the day's product (VanDay.product).
+    # Storing it here too would allow a movement for a different SKU, which
+    # Django cannot prevent without a composite foreign key (review item A3).
     day = models.ForeignKey(
         VanDay, on_delete=models.PROTECT, related_name="stock_movements"
-    )
-    product = models.ForeignKey(
-        Product, on_delete=models.PROTECT, related_name="stock_movements"
     )
     sale = models.ForeignKey(
         Sale,
@@ -369,8 +369,8 @@ class StockMovement(models.Model):
         ]
         indexes = [
             models.Index(
-                fields=["day", "product", "created_at"],
-                name="stockmove_day_prod_created_idx",
+                fields=["day", "created_at"],
+                name="stockmove_day_created_idx",
             ),
         ]
 

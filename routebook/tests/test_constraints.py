@@ -206,7 +206,6 @@ class StockMovementTests(RouteBookTestData):
     def load(self, qty=10):
         return StockMovement.objects.create(
             day=self.day,
-            product=self.product,
             kind=StockMovement.Kind.LOAD,
             delta_qty=qty,
             actor=self.supervisor,
@@ -217,7 +216,6 @@ class StockMovementTests(RouteBookTestData):
         sale = self.make_sale()
         second = StockMovement.objects.create(
             day=self.day,
-            product=self.product,
             sale=sale,
             kind=StockMovement.Kind.SALE,
             delta_qty=-2,
@@ -234,7 +232,6 @@ class StockMovementTests(RouteBookTestData):
         self.assertRejected(
             lambda: StockMovement.objects.create(
                 day=self.day,
-                product=self.product,
                 sale=sale,
                 kind=StockMovement.Kind.SALE,
                 delta_qty=2,
@@ -246,7 +243,6 @@ class StockMovementTests(RouteBookTestData):
         self.assertRejected(
             lambda: StockMovement.objects.create(
                 day=self.day,
-                product=self.product,
                 kind=StockMovement.Kind.SALE,
                 delta_qty=-2,
                 actor=self.driver,
@@ -263,7 +259,6 @@ class StockMovementTests(RouteBookTestData):
         def sale_line():
             return StockMovement.objects.create(
                 day=self.day,
-                product=self.product,
                 sale=sale,
                 kind=StockMovement.Kind.SALE,
                 delta_qty=-2,

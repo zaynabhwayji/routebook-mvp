@@ -121,7 +121,7 @@ class ResetCommandTests(TestCase):
         )
         # A ledger row: DELETE would be blocked by the trigger, TRUNCATE is not.
         StockMovement.objects.create(
-            day=day, product=day.product, kind="LOAD", delta_qty=10, actor=driver
+            day=day, kind="LOAD", delta_qty=10, actor=driver
         )
 
         output = run("reset_routebook_demo", "--yes-delete-demo-data")
