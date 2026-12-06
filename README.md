@@ -13,7 +13,7 @@ The project focuses on managing van stock loading, sales, cash payments, and dai
 - Django Templates
 - Bootstrap 5.3
 - Git and GitHub
-- Docker Compose (planned)
+- Docker Compose
 
 ## Prerequisites
 
@@ -24,7 +24,27 @@ Before starting, make sure you have installed:
 - PostgreSQL 16.16
 - Visual Studio Code (recommended)
 
-Docker will be required when the team completes the Docker Compose configuration.
+Docker Desktop is optional: with it you can skip the manual PostgreSQL setup (see Quick Start with Docker).
+
+## Quick Start with Docker
+
+If you have Docker Desktop, you can skip installing PostgreSQL and steps 2–9 below.
+
+1. Clone the repository (step 1).
+2. Copy `.env.example` to `.env` and fill in every value (step 6), including the demo passwords.
+3. Run:
+
+```bash
+docker compose up --build
+```
+
+This starts PostgreSQL 16, applies all migrations, loads the demo data and runs the server at http://127.0.0.1:8000/. Run it again any time: migrations and the seed are safe to repeat. To delete the database and start from scratch, run `docker compose down -v`.
+
+To run the tests inside Docker:
+
+```bash
+docker compose run --rm web python manage.py test routebook
+```
 
 ## Getting Started
 
