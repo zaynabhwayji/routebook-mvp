@@ -13,7 +13,7 @@ The project focuses on managing van stock loading, sales, cash payments, and dai
 - Django Templates
 - Bootstrap 5.3
 - Git and GitHub
-- Docker Compose (planned)
+- Docker Compose
 
 ## Prerequisites
 
@@ -24,7 +24,27 @@ Before starting, make sure you have installed:
 - PostgreSQL 16.16
 - Visual Studio Code (recommended)
 
-Docker will be required when the team completes the Docker Compose configuration.
+Docker Desktop is optional: with it you can skip the manual PostgreSQL setup (see Quick Start with Docker).
+
+## Quick Start with Docker
+
+If you have Docker Desktop, you can skip installing PostgreSQL and steps 2–9 below.
+
+1. Clone the repository (step 1).
+2. Copy `.env.example` to `.env` and fill in every value (step 6), including the demo passwords.
+3. Run:
+
+```bash
+docker compose up --build
+```
+
+This starts PostgreSQL 16, applies all migrations, loads the demo data and runs the server at http://127.0.0.1:8000/. Run it again any time: migrations and the seed are safe to repeat. To delete the database and start from scratch, run `docker compose down -v`.
+
+To run the tests inside Docker:
+
+```bash
+docker compose run --rm web python manage.py test routebook
+```
 
 ## Getting Started
 
@@ -138,6 +158,19 @@ DB_PORT=5432
 
 Replace `your_postgresql_password` with your own PostgreSQL password.
 
+To load the demo data (step 9), also add:
+
+```env
+# Only "development" allows reset_routebook_demo to run
+ROUTEBOOK_ENV=development
+
+# Passwords for the demo users (choose your own)
+ROUTEBOOK_DEMO_SUPERVISOR_PASSWORD=choose-a-password
+ROUTEBOOK_DEMO_DRIVER_PASSWORD=choose-a-password
+```
+
+See `.env.example` for the full list of variables.
+
 **Important:** Each developer must use their own local database credentials. Never commit or share the `.env` file.
 
 ### 7. Verify the Installation
@@ -174,9 +207,47 @@ Run:
 python manage.py migrate
 ```
 
-This creates the required Django database tables in PostgreSQL.
+This creates the required Django database tables in PostgreSQL, including the RouteBook tables, the `Supervisor` and `Driver` groups, and the database triggers that keep the stock and cash ledgers append-only.
 
-### 9. Check the Django Project
+### 9. Load the Demo Data
+
+Build the database and load the demo data with one command:
+
+```bash
+python manage.py migrate && python manage.py seed_routebook_demo
+```
+
+(In Windows PowerShell 5.1, run the two commands one after the other.)
+
+This creates:
+
+| Type | Value |
+|---|---|
+| Van | `VAN-01` |
+| Product | `DAIRY-01` (Sample dairy carton, 5.00) |
+| Customer | `SHOP-01` (Sample Minimarket) |
+| Supervisor user | `supervisor_demo` |
+| Driver user | `driver_demo` |
+
+The demo users log in with the passwords from your `.env` file. The seed is safe to run again: it updates the same rows and never creates duplicates. It does not open a van day or load any stock.
+
+To empty all RouteBook data and load the demo data again (development only):
+
+```bash
+python manage.py reset_routebook_demo --yes-delete-demo-data
+```
+
+This deletes data, so it refuses to run unless `ROUTEBOOK_ENV=development`, `DEBUG` is `True`, and the `--yes-delete-demo-data` flag is given.
+
+### 10. Run the Tests
+
+```bash
+python manage.py test routebook
+```
+
+Django creates a separate test database and deletes it afterwards, so your PostgreSQL user needs permission to create databases.
+
+### 11. Check the Django Project
 
 Run:
 
@@ -186,7 +257,7 @@ python manage.py check
 
 This checks the Django project configuration for common issues.
 
-### 10. Run the Development Server
+### 12. Run the Development Server
 
 ```bash
 python manage.py runserver
@@ -212,6 +283,15 @@ routebook-mvp/
 │   ├── asgi.py
 │   └── wsgi.py
 │
+├── routebook/
+│   ├── management/commands/   # seed_routebook_demo, reset_routebook_demo
+│   ├── migrations/            # schema, role groups, ledger triggers
+│   ├── tests/
+│   ├── admin.py
+│   ├── apps.py
+│   └── models.py
+│
+├── .env.example
 ├── .gitignore
 ├── .python-version
 ├── manage.py
