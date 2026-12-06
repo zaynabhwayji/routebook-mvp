@@ -1,3 +1,127 @@
-from django.shortcuts import render
+"""
+R1 views (TDD UI-01 to UI-03). Each view: check login and role, validate the
+form, call one service, then redirect (Post/Redirect/Get) or show the error.
+"""
 
-# Create your views here.
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods, require_POST
+
+from operations.forms import LoadForm, OpenDayForm
+from operations.permissions import can_view_day, is_driver, is_supervisor
+from operations.services.errors import ServiceError
+from operations.services.stock import available_stock, load_stock
+from operations.services.van_day import open_day
+from routebook.models import VanDay
+
+
+def _see_other(to, *args):
+    """303 redirect, so a browser refresh after a POST never re-submits it."""
+    response = redirect(to, *args)
+    response.status_code = 303
+    return response
+
+
+def _day_context(request, day, load_form=None):
+    return {
+        "day": day,
+        "available": available_stock(day),
+        "movements": day.stock_movements.select_related("actor").order_by("seq"),
+        "can_load": is_supervisor(request.user) and day.status == VanDay.Status.CREATED,
+        "load_form": load_form or LoadForm(),
+    }
+
+
+@login_required
+def home(request):
+    if is_supervisor(request.user):
+        return redirect("day_new")
+    if is_driver(request.user):
+        day = (
+            VanDay.objects.filter(driver=request.user)
+            .exclude(status=VanDay.Status.CLOSED)
+            .order_by("-day_date")
+            .first()
+        )
+        if day:
+            return redirect("day_detail", day.pk)
+        return render(request, "operations/no_day.html")
+    raise PermissionDenied
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def day_new(request):
+    """UI-01: the supervisor picks the van, driver and product for today."""
+    if not is_supervisor(request.user):
+        raise PermissionDenied
+    form = OpenDayForm(request.POST or None)
+    status = 200
+    if request.method == "POST":
+        if form.is_valid():
+            try:
+                day, created = open_day(request.user, **form.cleaned_data)
+            except ServiceError as error:
+                form.add_error(None, error.message)
+                status = error.status_code
+            else:
+                if created:
+                    messages.success(request, f"Day opened for {day.van.code}. Now load the van.")
+                else:
+                    messages.info(request, f"{day.van.code} is already open today.")
+                return _see_other("day_detail", day.pk)
+        else:
+            status = 400
+    open_days = (
+        VanDay.objects.exclude(status=VanDay.Status.CLOSED)
+        .select_related("van", "driver", "product")
+        .order_by("van__code")
+    )
+    return render(
+        request,
+        "operations/day_new.html",
+        {"form": form, "open_days": open_days},
+        status=status,
+    )
+
+
+@login_required
+def day_detail(request, day_id):
+    """UI-03: status and van stock of one day, for a supervisor or its driver."""
+    day = get_object_or_404(VanDay.objects.select_related("van", "driver", "product"), pk=day_id)
+    if not can_view_day(request.user, day):
+        raise PermissionDenied
+    return render(request, "operations/day_detail.html", _day_context(request, day))
+
+
+@login_required
+@require_POST
+def day_load(request, day_id):
+    """UI-02: the supervisor records the day's initial load."""
+    if not is_supervisor(request.user):
+        raise PermissionDenied
+    day = get_object_or_404(VanDay.objects.select_related("van", "driver", "product"), pk=day_id)
+    form = LoadForm(request.POST)
+    if not form.is_valid():
+        return render(
+            request, "operations/day_detail.html", _day_context(request, day, form), status=400
+        )
+    quantity = form.cleaned_data["quantity"]
+    try:
+        movement, created = load_stock(request.user, day.pk, quantity)
+    except ServiceError as error:
+        form.add_error(None, error.message)
+        day.refresh_from_db()
+        return render(
+            request,
+            "operations/day_detail.html",
+            _day_context(request, day, form),
+            status=error.status_code,
+        )
+    if created:
+        messages.success(request, f"Loaded {quantity} units of {day.product.sku}.")
+    else:
+        messages.info(request, f"Already loaded with {quantity} units. Nothing was added.")
+    return _see_other("day_detail", day.pk)

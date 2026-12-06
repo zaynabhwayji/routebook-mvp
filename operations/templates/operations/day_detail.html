@@ -1,0 +1,46 @@
+{% extends "operations/base.html" %}
+{% block title %}{{ day.van.code }} {{ day.day_date }} · RouteBook{% endblock %}
+{% block content %}
+<h1 class="h4">{{ day.van.code }} · {{ day.day_date }}</h1>
+<p class="mb-1">Driver: {{ day.driver.username }} · Product: {{ day.product.sku }} ({{ day.product.name }})</p>
+<p>Status: <strong>{{ day.get_status_display }}</strong></p>
+
+<div class="card mb-3">
+  <div class="card-body">
+    <div class="small text-body-secondary">Available van stock</div>
+    <div class="display-6" data-testid="available-stock">{{ available }} units</div>
+  </div>
+</div>
+
+{% if can_load %}
+  <form method="post" action="{% url 'day_load' day.pk %}" class="mb-4" novalidate>
+    {% csrf_token %}
+    {% if load_form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
+    {% endif %}
+    <label class="form-label" for="{{ load_form.quantity.id_for_label }}">Units to load</label>
+    <input class="form-control mb-2" type="number" inputmode="numeric" min="1" step="1"
+           name="quantity" id="{{ load_form.quantity.id_for_label }}"
+           value="{{ load_form.quantity.value|default_if_none:'' }}">
+    {% for error in load_form.quantity.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+    <button class="btn btn-primary" type="submit">Load van</button>
+  </form>
+{% elif load_form.non_field_errors %}
+  <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
+{% endif %}
+
+<h2 class="h6">Stock movements</h2>
+{% if movements %}
+  <table class="table table-sm">
+    <thead><tr><th>#</th><th>Kind</th><th>Units</th><th>By</th><th>Time</th></tr></thead>
+    <tbody>
+      {% for m in movements %}
+        <tr><td>{{ m.seq }}</td><td>{{ m.get_kind_display }}</td><td>{{ m.delta_qty|stringformat:"+d" }}</td>
+            <td>{{ m.actor.username }}</td><td>{{ m.created_at|date:"H:i" }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% else %}
+  <p class="text-body-secondary">No movements yet.</p>
+{% endif %}
+{% endblock %}

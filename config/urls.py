@@ -19,5 +19,7 @@ from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    # Login and logout (Django's built-in auth views; page styling is RB-33).
+    path('accounts/', include('django.contrib.auth.urls')),
     path("", include("operations.urls")),
 ]
