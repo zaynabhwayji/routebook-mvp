@@ -1,6 +1,9 @@
 {% extends "operations/base.html" %}
+
 {% block title %}{{ day.van.code }} {{ day.day_date }} · RouteBook{% endblock %}
+
 {% block content %}
+
 <h1 class="h4">{{ day.van.code }} · {{ day.day_date }}</h1>
 <p class="mb-1">Driver: {{ day.driver.username }} · Product: {{ day.product.sku }} ({{ day.product.name }})</p>
 <p>Status: <strong>{{ day.get_status_display }}</strong></p>
@@ -29,17 +32,278 @@
   <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
 {% endif %}
 
+{% if can_sell %}
+  <hr>
+  <h2 class="h6">Record a sale</h2>
+
+  <form method="post" action="{% url 'sale_create' day.pk %}" class="mb-4">
+    {% csrf_token %}
+
+    {% if sale_form.non_field_errors %}
+      <div class="alert alert-danger">
+        {{ sale_form.non_field_errors|join:" " }}
+      </div>
+    {% endif %}
+
+    <label class="form-label" for="{{ sale_form.customer.id_for_label }}">Customer</label>
+    {{ sale_form.customer }}
+    {% for error in sale_form.customer.errors %}
+      <div class="text-danger small">{{ error }}</div>
+    {% endfor %}
+
+    <label class="form-label mt-2" for="{{ sale_form.quantity.id_for_label }}">Quantity</label>
+    {{ sale_form.quantity }}
+    {% for error in sale_form.quantity.errors %}
+      <div class="text-danger small">{{ error }}</div>
+    {% endfor %}
+
+    <label class="form-label mt-2" for="{{ sale_form.cash_received.id_for_label }}">Cash received</label>
+    {{ sale_form.cash_received }}
+    {% for error in sale_form.cash_received.errors %}
+      <div class="text-danger small">{{ error }}</div>
+    {% endfor %}
+
+    {{ sale_form.request_token }}
+
+    <button class="btn btn-success mt-3" type="submit">Record sale</button>
+  </form>
+{% endif %}
+
+<hr>
+<h2 class="h6">Sales history</h2>
+
+{% if sales %}
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>Customer</th>
+          <th>Quantity</th>
+          <th>Total (cents)</th>
+          <th>Payment (cents)</th>
+          <th>Status</th>
+          <th>By</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sale in sales %}
+          <tr>
+            <td>{{ sale.customer.display_name }}</td>
+            <td>{{ sale.quantity }}</td>
+            <td>{{ sale.total_cents }}</td>
+            <td>{{ sale.payment.amount_cents }}</td>
+            <td>{{ sale.get_status_display }}</td>
+            <td>{{ sale.actor.username }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">No sales yet.</p>
+{% endif %}
+
+{% if can_correct %}
+  <hr>
+  <h2 class="h6">Correct a sale</h2>
+
+  <form method="post" action="{% url 'sale_correct' day.pk %}" class="mb-4">
+    {% csrf_token %}
+
+    {% if correction_form.non_field_errors %}
+      <div class="alert alert-danger">
+        {{ correction_form.non_field_errors|join:" " }}
+      </div>
+    {% endif %}
+
+    {% for field in correction_form %}
+      {% if field.name != "request_token" %}
+        <div class="mb-2">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}
+            <div class="text-danger small">{{ error }}</div>
+          {% endfor %}
+        </div>
+      {% else %}
+        {{ field }}
+      {% endif %}
+    {% endfor %}
+
+    <button class="btn btn-warning" type="submit">Submit correction</button>
+  </form>
+{% endif %}
+
+<hr>
+<h2 class="h6">Correction history</h2>
+
+{% if corrections %}
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>Original customer</th>
+          <th>Replacement customer</th>
+          <th>Reason</th>
+          <th>By</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for correction in corrections %}
+          <tr>
+            <td>{{ correction.original_sale.customer.display_name }}</td>
+            <td>{{ correction.replacement_sale.customer.display_name }}</td>
+            <td>{{ correction.reason }}</td>
+            <td>{{ correction.actor.username }}</td>
+            <td>{{ correction.created_at|date:"H:i" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">No corrections yet.</p>
+{% endif %}
+
+<hr>
+<h2 class="h6">Cash movements</h2>
+
+{% if cash_movements %}
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Kind</th>
+          <th>Amount (cents)</th>
+          <th>Sale customer</th>
+          <th>By</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for movement in cash_movements %}
+          <tr>
+            <td>{{ movement.seq }}</td>
+            <td>{{ movement.get_kind_display }}</td>
+            <td>{{ movement.delta_cents }}</td>
+            <td>
+              {% if movement.sale %}
+                {{ movement.sale.customer.display_name }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td>{{ movement.actor.username }}</td>
+            <td>{{ movement.created_at|date:"H:i" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">No cash movements yet.</p>
+{% endif %}
+
+{% if can_reconcile %}
+  <hr>
+  <h2 class="h6">Close van day</h2>
+
+  <p class="text-body-secondary">
+    Expected stock: {{ available }} units
+  </p>
+
+  <form method="post" action="{% url 'day_reconcile' day.pk %}" class="mb-4">
+    {% csrf_token %}
+
+    {% if reconciliation_form.non_field_errors %}
+      <div class="alert alert-danger">
+        {{ reconciliation_form.non_field_errors|join:" " }}
+      </div>
+    {% endif %}
+
+    {% for field in reconciliation_form %}
+      <div class="mb-2">
+        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% for error in field.errors %}
+          <div class="text-danger small">{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+
+    <button class="btn btn-danger" type="submit">Reconcile and close day</button>
+  </form>
+{% endif %}
+
+{% if reconciliation %}
+  <hr>
+  <h2 class="h6">Reconciliation result</h2>
+
+  <p>
+    Status: <strong>{{ reconciliation.get_status_display }}</strong>
+  </p>
+
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Expected</th>
+          <th>Counted</th>
+          <th>Variance</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Stock (units)</td>
+          <td>{{ reconciliation.expected_qty }}</td>
+          <td>{{ reconciliation.counted_qty }}</td>
+          <td>{{ reconciliation.stock_variance }}</td>
+        </tr>
+        <tr>
+          <td>Cash (cents)</td>
+          <td>{{ reconciliation.expected_cash_cents }}</td>
+          <td>{{ reconciliation.counted_cash_cents }}</td>
+          <td>{{ reconciliation.cash_variance_cents }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  {% if reconciliation.reason %}
+    <p>Reason: {{ reconciliation.reason }}</p>
+  {% endif %}
+{% endif %}
+
 <h2 class="h6">Stock movements</h2>
 {% if movements %}
-  <table class="table table-sm">
-    <thead><tr><th>#</th><th>Kind</th><th>Units</th><th>By</th><th>Time</th></tr></thead>
-    <tbody>
-      {% for m in movements %}
-        <tr><td>{{ m.seq }}</td><td>{{ m.get_kind_display }}</td><td>{{ m.delta_qty|stringformat:"+d" }}</td>
-            <td>{{ m.actor.username }}</td><td>{{ m.created_at|date:"H:i" }}</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+  <div class="table-responsive">
+    <table class="table table-sm">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Kind</th>
+          <th>Units</th>
+          <th>By</th>
+          <th>Time</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {% for m in movements %}
+          <tr>
+            <td>{{ m.seq }}</td>
+            <td>{{ m.get_kind_display }}</td>
+            <td>{{ m.delta_qty|stringformat:"+d" }}</td>
+            <td>{{ m.actor.username }}</td>
+            <td>{{ m.created_at|date:"H:i" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
 {% else %}
   <p class="text-body-secondary">No movements yet.</p>
 {% endif %}

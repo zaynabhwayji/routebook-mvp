@@ -1,0 +1,59 @@
+
+{% extends "operations/base.html" %}
+
+{% block title %}Home · RouteBook{% endblock %}
+
+{% block content %}
+<h1 class="h4 mb-3">Dashboard</h1>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2 class="h5 mb-0">Van Day History</h2>
+  <a href="{% url 'day_new' %}" class="btn btn-primary btn-sm">
+    Open new van day
+  </a>
+</div>
+
+{% if days %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Van</th>
+          <th>Driver</th>
+          <th>Product</th>
+          <th>Status</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day in days %}
+          <tr>
+            <td>{{ day.day_date }}</td>
+            <td>{{ day.van.code }}</td>
+            <td>{{ day.driver.username }}</td>
+            <td>{{ day.product.sku }}</td>
+            <td>
+              {% if day.status == "CLOSED" %}
+                <span class="badge text-bg-secondary">Closed</span>
+              {% elif day.status == "ACTIVE" %}
+                <span class="badge text-bg-success">Active</span>
+              {% else %}
+                <span class="badge text-bg-warning">Created</span>
+              {% endif %}
+            </td>
+            <td>
+              <a href="{% url 'day_detail' day.pk %}"
+                 class="btn btn-sm btn-outline-primary">
+                View details
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">No van days yet.</p>
+{% endif %}
+{% endblock %}

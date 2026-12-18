@@ -15,6 +15,7 @@ def _in_group(user, name):
         user
         and user.is_authenticated
         and user.is_active
+        and user.pk is not None
         and user.groups.filter(name=name).exists()
     )
 
