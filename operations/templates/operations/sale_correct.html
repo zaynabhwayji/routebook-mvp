@@ -1,0 +1,66 @@
+{% extends "operations/base.html" %}
+{% load routebook_format %}
+{% block title %}Correct sale · RouteBook{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small">
+  <li class="breadcrumb-item"><a href="{% url 'home' %}">Dashboard</a></li>
+  <li class="breadcrumb-item"><a href="{% url 'day_detail' day.pk %}">{{ day.van.code }} · {{ day.day_date }}</a></li>
+  <li class="breadcrumb-item active">Correct sale</li>
+</ol></nav>
+
+<h1 class="h4 mb-3">Correct a sale</h1>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <h2 class="h6">Sale being corrected</h2>
+    <dl class="row mb-0 small">
+      <dt class="col-5 col-sm-3">Customer</dt><dd class="col-7 col-sm-9">{{ sale.customer.display_name }}</dd>
+      <dt class="col-5 col-sm-3">Quantity</dt><dd class="col-7 col-sm-9">{{ sale.quantity }} units × {{ sale.unit_price_cents|usd }}</dd>
+      <dt class="col-5 col-sm-3">Total / cash</dt><dd class="col-7 col-sm-9">{{ sale.total_cents|usd }}</dd>
+      <dt class="col-5 col-sm-3">Recorded</dt><dd class="col-7 col-sm-9">{{ sale.created_at|date:"Y-m-d H:i" }} by {{ sale.actor.username }}</dd>
+      <dt class="col-5 col-sm-3">Status</dt><dd class="col-7 col-sm-9">{{ sale.get_status_display }}</dd>
+    </dl>
+  </div>
+</div>
+
+{% if can_correct %}
+  <div class="card border-0 shadow-sm">
+    <div class="card-body">
+      <p class="small text-body-secondary">The original sale stays visible as reversed. RouteBook reverses it with +{{ sale.quantity }} units and −{{ sale.total_cents|usd }} cash, then records the replacement at the original price of {{ sale.unit_price_cents|usd }} per unit. Units available after the reversal: {{ available|add:sale.quantity }}.</p>
+      <form method="post" id="correct-form" data-unit-cents="{{ sale.unit_price_cents }}" novalidate>
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+        {% for field in form.visible_fields %}{% include "operations/includes/field.html" %}{% endfor %}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        <div class="d-flex gap-2">
+          <button class="btn btn-warning" type="submit">Reverse and replace sale</button>
+          <a class="btn btn-outline-secondary" href="{% url 'day_detail' day.pk %}">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+{% else %}
+  {% if form.non_field_errors %}<div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div class="alert alert-secondary">This sale can no longer be corrected: only a posted sale on an active, unreconciled day can be corrected.</div>
+  <a class="btn btn-outline-primary" href="{% url 'day_detail' day.pk %}">Back to the day</a>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var f = document.getElementById("correct-form");
+  if (!f) return;
+  var unit = parseInt(f.dataset.unitCents, 10);
+  var q = f.querySelector("[name=replacement_quantity]");
+  var c = f.querySelector("[name=replacement_cash_received]");
+  function fill() {
+    var n = parseInt(q.value, 10);
+    if (n > 0 && !c.dataset.touched) c.value = ((n * unit) / 100).toFixed(2);
+  }
+  q.addEventListener("input", fill);
+  c.addEventListener("input", function () { c.dataset.touched = "1"; });
+  if (!c.value) fill();
+})();
+</script>
+{% endblock %}

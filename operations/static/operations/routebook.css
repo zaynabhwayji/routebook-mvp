@@ -1,0 +1,110 @@
+/* RouteBook: small additions on top of Bootstrap 5.3 (RB-33 / RB-34).
+   Phone first: large touch targets, readable numbers, clear variance colours. */
+
+:root {
+  --rb-brand: #0b5394;
+}
+
+body {
+  background: #f5f7fa;
+  min-height: 100vh;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.rb-brand-mark {
+  display: inline-block;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 0.4rem;
+  background: var(--rb-brand);
+  color: #fff;
+  text-align: center;
+  line-height: 1.6rem;
+  font-size: 0.9rem;
+  margin-right: 0.35rem;
+}
+
+main.container {
+  max-width: 960px;
+  padding-bottom: 3rem;
+}
+
+/* Touch targets of at least 44px on phones (TDD §8.2 manual checks). */
+.btn,
+.form-control,
+.form-select {
+  min-height: 44px;
+}
+
+.btn-sm {
+  min-height: 36px;
+}
+
+.rb-stat {
+  border: 0;
+  border-left: 4px solid var(--rb-brand);
+}
+
+.rb-stat .rb-stat-value {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-stat.rb-cash {
+  border-left-color: #198754;
+}
+
+.table td,
+.table th {
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+
+.rb-negative {
+  color: #b02a37;
+  font-weight: 600;
+}
+
+.rb-positive {
+  color: #146c43;
+  font-weight: 600;
+}
+
+.rb-section-title {
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #495057;
+  margin: 1.75rem 0 0.75rem;
+}
+
+.rb-login {
+  max-width: 24rem;
+  margin: 3rem auto;
+}
+
+.rb-reversed td {
+  color: #6c757d;
+  text-decoration: line-through;
+}
+
+.rb-reversed td.rb-keep {
+  text-decoration: none;
+}
+
+@media (max-width: 576px) {
+  .rb-stat .rb-stat-value {
+    font-size: 1.6rem;
+  }
+}
+
+/* Bootstrap tables set the cell colour; keep the variance colours visible. */
+.table td.rb-negative { color: #b02a37 !important; }
+.table td.rb-positive { color: #146c43 !important; }

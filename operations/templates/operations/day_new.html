@@ -1,32 +1,41 @@
 {% extends "operations/base.html" %}
 {% block title %}Open a van day · RouteBook{% endblock %}
 {% block content %}
-<h1 class="h4">Open today's van day</h1>
+<nav aria-label="breadcrumb"><ol class="breadcrumb small"><li class="breadcrumb-item"><a href="{% url 'home' %}">Dashboard</a></li><li class="breadcrumb-item active">Open van day</li></ol></nav>
+<h1 class="h4 mb-3">Open today's van day</h1>
 
-<form method="post" class="mb-4" novalidate>
-  {% csrf_token %}
-  {% if form.non_field_errors %}
-    <div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
-  {% endif %}
-  {% for field in form %}
-    <div class="mb-3">
-      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-      {{ field }}
-      {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
-    </div>
-  {% endfor %}
-  <button class="btn btn-primary" type="submit">Open day</button>
-</form>
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger" role="alert">{{ form.non_field_errors|join:" " }}</div>
+      {% endif %}
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          <select class="form-select{% if field.errors %} is-invalid{% endif %}" name="{{ field.html_name }}" id="{{ field.id_for_label }}">
+            {% for value, label in field.field.choices %}
+              <option value="{{ value }}"{% if field.value|stringformat:"s" == value|stringformat:"s" %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+      <p class="small text-body-secondary">The day's date is set by the server (today, Beirut time). After opening, you load the van on the next screen.</p>
+      <button class="btn btn-primary" type="submit">Open day</button>
+    </form>
+  </div>
+</div>
 
 {% if open_days %}
-  <h2 class="h6">Days not closed yet</h2>
-  <ul class="list-group">
+  <h2 class="rb-section-title">Days not closed yet</h2>
+  <div class="list-group">
     {% for d in open_days %}
-      <li class="list-group-item">
-        <a href="{% url 'day_detail' d.pk %}">{{ d.van.code }} · {{ d.day_date }}</a>
-        · {{ d.driver.username }} · {{ d.product.sku }} · {{ d.get_status_display }}
-      </li>
+      <a class="list-group-item list-group-item-action" href="{% url 'day_detail' d.pk %}">
+        {{ d.van.code }} · {{ d.day_date }} · {{ d.driver.username }} · {{ d.product.sku }} · {{ d.get_status_display }}
+      </a>
     {% endfor %}
-  </ul>
+  </div>
 {% endif %}
 {% endblock %}

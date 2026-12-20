@@ -25,8 +25,8 @@ from routebook.models import Product, StockMovement, Van, VanDay
 
 def make_world(test):
     User = get_user_model()
-    supervisors = Group.objects.get(name="Supervisor")
-    drivers = Group.objects.get(name="Driver")
+    supervisors, _ = Group.objects.get_or_create(name="Supervisor")
+    drivers, _ = Group.objects.get_or_create(name="Driver")
     test.supervisor = User.objects.create_user("sup", password="pw-sup-123")
     test.supervisor.groups.add(supervisors)
     test.driver = User.objects.create_user("drv", password="pw-drv-123")

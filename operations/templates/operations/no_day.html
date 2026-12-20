@@ -1,5 +1,20 @@
 {% extends "operations/base.html" %}
+{% block title %}No open day · RouteBook{% endblock %}
 {% block content %}
-<h1 class="h4">No open day</h1>
-<p>You have no van day assigned yet. Ask your supervisor to open and load today's day.</p>
+<div class="card border-0 shadow-sm mb-4">
+  <div class="card-body">
+    <h1 class="h5">No open van day</h1>
+    <p class="mb-0 text-body-secondary">You have no van day assigned right now. A supervisor opens and loads the van before you can record sales.</p>
+  </div>
+</div>
+{% if recent_days %}
+  <h2 class="rb-section-title">Your recent closed days</h2>
+  <div class="list-group">
+    {% for d in recent_days %}
+      <a class="list-group-item list-group-item-action" href="{% url 'day_detail' d.pk %}">
+        {{ d.day_date }} · {{ d.van.code }} · {{ d.product.sku }}
+      </a>
+    {% endfor %}
+  </div>
+{% endif %}
 {% endblock %}

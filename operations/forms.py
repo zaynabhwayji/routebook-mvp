@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from operations.permissions import DRIVER_GROUP
 from routebook.models import Customer, Product, Sale, Van
@@ -18,7 +19,28 @@ MAX_INT32 = 2_147_483_647
 MAX_CASH_AMOUNT = Decimal("21474836.47")
 
 
-class OpenDayForm(forms.Form):
+class StyledForm(forms.Form):
+    """Adds Bootstrap classes and phone-friendly input hints to every widget."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            widget = field.widget
+            if isinstance(widget, forms.HiddenInput):
+                continue
+            if isinstance(widget, forms.Select):
+                widget.attrs.setdefault("class", "form-select")
+            else:
+                widget.attrs.setdefault("class", "form-control")
+            if isinstance(field, forms.IntegerField):
+                widget.attrs.setdefault("inputmode", "numeric")
+                widget.attrs.setdefault("step", "1")
+            elif isinstance(field, forms.DecimalField):
+                widget.attrs.setdefault("inputmode", "decimal")
+                widget.attrs.setdefault("step", "0.01")
+
+
+class OpenDayForm(StyledForm):
     van = forms.ModelChoiceField(queryset=Van.objects.filter(active=True).order_by("code"))
     driver = forms.ModelChoiceField(
         queryset=get_user_model()
@@ -29,8 +51,16 @@ class OpenDayForm(forms.Form):
         queryset=Product.objects.filter(active=True).order_by("sku")
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # In the one-van, one-product pilot, pre-select the only choice.
+        for name in ("van", "driver", "product"):
+            choices = list(self.fields[name].queryset[:2])
+            if len(choices) == 1:
+                self.fields[name].initial = choices[0].pk
 
-class LoadForm(forms.Form):
+
+class LoadForm(StyledForm):
     # IntegerField rejects blanks, text and decimals such as "2.5".
     quantity = forms.IntegerField(
         min_value=1,
@@ -43,7 +73,7 @@ class LoadForm(forms.Form):
     )
 
 
-class SaleForm(forms.Form):
+class SaleForm(StyledForm):
     customer = forms.ModelChoiceField(
         queryset=Customer.objects.filter(active=True).order_by("code"),
         error_messages={"required": "Select a customer."},
@@ -77,12 +107,8 @@ class SaleForm(forms.Form):
     )
 
 
-class CorrectionForm(forms.Form):
-    original_sale = forms.ModelChoiceField(
-        queryset=Sale.objects.none(),
-        label="Sale to correct",
-        error_messages={"required": "Select the sale to correct."},
-    )
+class SaleCorrectionForm(StyledForm):
+    """Correct one known sale (TDD UI-05: /days/<day>/sales/<sale>/correct/)."""
 
     replacement_customer = forms.ModelChoiceField(
         queryset=Customer.objects.filter(active=True).order_by("code"),
@@ -131,6 +157,25 @@ class CorrectionForm(forms.Form):
         initial=uuid.uuid4,
     )
 
+
+class CorrectionForm(SaleCorrectionForm):
+    """Same as SaleCorrectionForm, with the sale picked from a list of the day's posted sales."""
+
+    original_sale = forms.ModelChoiceField(
+        queryset=Sale.objects.none(),
+        label="Sale to correct",
+        error_messages={"required": "Select the sale to correct."},
+    )
+
+    field_order = [
+        "original_sale",
+        "replacement_customer",
+        "replacement_quantity",
+        "replacement_cash_received",
+        "reason",
+        "request_token",
+    ]
+
     def __init__(self, *args, day=None, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -143,9 +188,16 @@ class CorrectionForm(forms.Form):
                 .select_related("customer", "product")
                 .order_by("-created_at")
             )
+            self.fields["original_sale"].label_from_instance = _sale_label
 
 
-class ReconciliationForm(forms.Form):
+def _sale_label(sale):
+    total = f"${sale.total_cents // 100}.{sale.total_cents % 100:02d}"
+    when = timezone.localtime(sale.created_at).strftime("%H:%M")
+    return f"{when} · {sale.customer.display_name} · {sale.quantity} units · {total}"
+
+
+class ReconciliationForm(StyledForm):
     counted_qty = forms.IntegerField(
         min_value=0,
         max_value=MAX_INT32,

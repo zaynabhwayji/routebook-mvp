@@ -1,28 +1,49 @@
-
 {% extends "operations/base.html" %}
-
-{% block title %}Home · RouteBook{% endblock %}
+{% load routebook_format %}
+{% block title %}Dashboard · RouteBook{% endblock %}
 
 {% block content %}
-<h1 class="h4 mb-3">Dashboard</h1>
-
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h2 class="h5 mb-0">Van Day History</h2>
-  <a href="{% url 'day_new' %}" class="btn btn-primary btn-sm">
-    Open new van day
-  </a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h4 mb-0">Supervisor dashboard</h1>
+  <a href="{% url 'day_new' %}" class="btn btn-primary">Open new van day</a>
 </div>
 
+{% if open_days %}
+  <h2 class="rb-section-title">Open today</h2>
+  <div class="row g-3 mb-2">
+    {% for day in open_days %}
+      <div class="col-sm-6">
+        <a class="card shadow-sm border-0 text-decoration-none h-100" href="{% url 'day_detail' day.pk %}">
+          <div class="card-body">
+            <div class="d-flex justify-content-between">
+              <strong>{{ day.van.code }}</strong>
+              {% if day.status == "ACTIVE" %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-warning">Waiting for load</span>{% endif %}
+            </div>
+            <div class="small text-body-secondary mb-2">{{ day.day_date }} · {{ day.driver.username }} · {{ day.product.sku }}</div>
+            <div class="d-flex gap-4">
+              <div><div class="small text-body-secondary">Stock</div><div class="fs-5">{{ day.stock_now }} units</div></div>
+              <div><div class="small text-body-secondary">Expected cash</div><div class="fs-5">{{ day.cash_now|usd }}</div></div>
+            </div>
+          </div>
+        </a>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+<h2 class="rb-section-title">Van day history</h2>
 {% if days %}
-  <div class="table-responsive">
-    <table class="table table-hover align-middle">
-      <thead>
+  <div class="table-responsive card border-0 shadow-sm">
+    <table class="table table-hover mb-0">
+      <thead class="table-light">
         <tr>
           <th>Date</th>
           <th>Van</th>
           <th>Driver</th>
-          <th>Product</th>
           <th>Status</th>
+          <th class="text-end">Stock</th>
+          <th class="text-end">Cash</th>
+          <th>Result</th>
           <th></th>
         </tr>
       </thead>
@@ -32,21 +53,22 @@
             <td>{{ day.day_date }}</td>
             <td>{{ day.van.code }}</td>
             <td>{{ day.driver.username }}</td>
-            <td>{{ day.product.sku }}</td>
             <td>
-              {% if day.status == "CLOSED" %}
-                <span class="badge text-bg-secondary">Closed</span>
-              {% elif day.status == "ACTIVE" %}
-                <span class="badge text-bg-success">Active</span>
-              {% else %}
-                <span class="badge text-bg-warning">Created</span>
-              {% endif %}
+              {% if day.status == "CLOSED" %}<span class="badge text-bg-secondary">Closed</span>
+              {% elif day.status == "ACTIVE" %}<span class="badge text-bg-success">Active</span>
+              {% else %}<span class="badge text-bg-warning">Created</span>{% endif %}
             </td>
+            <td class="text-end">{{ day.stock_now }}</td>
+            <td class="text-end">{{ day.cash_now|usd }}</td>
             <td>
-              <a href="{% url 'day_detail' day.pk %}"
-                 class="btn btn-sm btn-outline-primary">
-                View details
-              </a>
+              {% if day.reconciliation %}
+                {% if day.reconciliation.status == "MATCHED" %}<span class="badge text-bg-success">Matched</span>
+                {% else %}<span class="badge text-bg-danger">With variance</span>{% endif %}
+              {% else %}<span class="text-body-secondary">—</span>{% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{% url 'day_detail' day.pk %}" class="btn btn-sm btn-outline-primary">Open</a>
+              <a href="{% url 'day_audit' day.pk %}" class="btn btn-sm btn-outline-secondary">Audit</a>
             </td>
           </tr>
         {% endfor %}
@@ -54,6 +76,6 @@
     </table>
   </div>
 {% else %}
-  <p class="text-body-secondary">No van days yet.</p>
+  <p class="text-body-secondary">No van days yet. Open one to start.</p>
 {% endif %}
 {% endblock %}
