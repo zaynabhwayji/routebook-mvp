@@ -1,310 +1,281 @@
 {% extends "operations/base.html" %}
+{% load routebook_format %}
 
 {% block title %}{{ day.van.code }} {{ day.day_date }} · RouteBook{% endblock %}
 
 {% block content %}
+{% if is_supervisor %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small"><li class="breadcrumb-item"><a href="{% url 'home' %}">Dashboard</a></li><li class="breadcrumb-item active">{{ day.van.code }} · {{ day.day_date }}</li></ol></nav>
+{% endif %}
 
-<h1 class="h4">{{ day.van.code }} · {{ day.day_date }}</h1>
-<p class="mb-1">Driver: {{ day.driver.username }} · Product: {{ day.product.sku }} ({{ day.product.name }})</p>
-<p>Status: <strong>{{ day.get_status_display }}</strong></p>
-
-<div class="card mb-3">
-  <div class="card-body">
-    <div class="small text-body-secondary">Available van stock</div>
-    <div class="display-6" data-testid="available-stock">{{ available }} units</div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <h1 class="h4 mb-1">{{ day.van.code }} · {{ day.day_date }}</h1>
+    <div class="text-body-secondary small">Driver: {{ day.driver.username }} · Product: {{ day.product.sku }} ({{ day.product.name }}) at {{ day.product.unit_price_cents|usd }} per unit</div>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    {% if day.status == "CLOSED" %}<span class="badge fs-6 text-bg-secondary">Closed</span>
+    {% elif day.status == "ACTIVE" %}<span class="badge fs-6 text-bg-success">Active</span>
+    {% else %}<span class="badge fs-6 text-bg-warning">Created · waiting for load</span>{% endif %}
+    {% if is_supervisor %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'day_audit' day.pk %}">Audit trail</a>{% endif %}
   </div>
 </div>
 
+<div class="row g-3 mb-3">
+  <div class="col-6">
+    <div class="card shadow-sm rb-stat h-100">
+      <div class="card-body">
+        <div class="small text-body-secondary">{% if reconciliation %}Expected van stock{% else %}Available van stock{% endif %}</div>
+        <div class="rb-stat-value" data-testid="available-stock">{{ available }} units</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6">
+    <div class="card shadow-sm rb-stat rb-cash h-100">
+      <div class="card-body">
+        <div class="small text-body-secondary">Expected cash</div>
+        <div class="rb-stat-value" data-testid="expected-cash">{{ expected_cash|usd }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ---------------- R1: load ---------------- #}
 {% if can_load %}
-  <form method="post" action="{% url 'day_load' day.pk %}" class="mb-4" novalidate>
-    {% csrf_token %}
-    {% if load_form.non_field_errors %}
-      <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
-    {% endif %}
-    <label class="form-label" for="{{ load_form.quantity.id_for_label }}">Units to load</label>
-    <input class="form-control mb-2" type="number" inputmode="numeric" min="1" step="1"
-           name="quantity" id="{{ load_form.quantity.id_for_label }}"
-           value="{{ load_form.quantity.value|default_if_none:'' }}">
-    {% for error in load_form.quantity.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
-    <button class="btn btn-primary" type="submit">Load van</button>
-  </form>
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h6">Load the van</h2>
+      <form method="post" action="{% url 'day_load' day.pk %}" novalidate>
+        {% csrf_token %}
+        {% if load_form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        <label class="form-label" for="{{ load_form.quantity.id_for_label }}">Units of {{ day.product.sku }} to load</label>
+        <input class="form-control mb-2" type="number" inputmode="numeric" min="1" step="1"
+               name="quantity" id="{{ load_form.quantity.id_for_label }}"
+               value="{{ load_form.quantity.value|default_if_none:'' }}">
+        {% for error in load_form.quantity.errors %}<div class="text-danger small mb-2">{{ error }}</div>{% endfor %}
+        <p class="small text-body-secondary">The van is loaded once per day. Sending the same load again adds nothing.</p>
+        <button class="btn btn-primary" type="submit">Load van</button>
+      </form>
+    </div>
+  </div>
 {% elif load_form.non_field_errors %}
   <div class="alert alert-danger" role="alert">{{ load_form.non_field_errors|join:" " }}</div>
 {% endif %}
 
+{# ---------------- R2: sale ---------------- #}
 {% if can_sell %}
-  <hr>
-  <h2 class="h6">Record a sale</h2>
-
-  <form method="post" action="{% url 'sale_create' day.pk %}" class="mb-4">
-    {% csrf_token %}
-
-    {% if sale_form.non_field_errors %}
-      <div class="alert alert-danger">
-        {{ sale_form.non_field_errors|join:" " }}
-      </div>
-    {% endif %}
-
-    <label class="form-label" for="{{ sale_form.customer.id_for_label }}">Customer</label>
-    {{ sale_form.customer }}
-    {% for error in sale_form.customer.errors %}
-      <div class="text-danger small">{{ error }}</div>
-    {% endfor %}
-
-    <label class="form-label mt-2" for="{{ sale_form.quantity.id_for_label }}">Quantity</label>
-    {{ sale_form.quantity }}
-    {% for error in sale_form.quantity.errors %}
-      <div class="text-danger small">{{ error }}</div>
-    {% endfor %}
-
-    <label class="form-label mt-2" for="{{ sale_form.cash_received.id_for_label }}">Cash received</label>
-    {{ sale_form.cash_received }}
-    {% for error in sale_form.cash_received.errors %}
-      <div class="text-danger small">{{ error }}</div>
-    {% endfor %}
-
-    {{ sale_form.request_token }}
-
-    <button class="btn btn-success mt-3" type="submit">Record sale</button>
-  </form>
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h6">Record a sale</h2>
+      <form method="post" action="{% url 'sale_create' day.pk %}" id="sale-form" novalidate>
+        {% csrf_token %}
+        {% if sale_form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ sale_form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        {% include "operations/includes/field.html" with field=sale_form.customer %}
+        {% include "operations/includes/field.html" with field=sale_form.quantity %}
+        <div class="alert alert-light border py-2 small" id="sale-total" data-unit-cents="{{ day.product.unit_price_cents }}">
+          Unit price {{ day.product.unit_price_cents|usd }}. Full cash payment only: cash received must equal the total.
+        </div>
+        {% include "operations/includes/field.html" with field=sale_form.cash_received %}
+        {{ sale_form.request_token }}
+        <button class="btn btn-success w-100" type="submit">Record sale and cash</button>
+      </form>
+    </div>
+  </div>
 {% endif %}
 
-<hr>
-<h2 class="h6">Sales history</h2>
+{# ---------------- R3: reconciliation result ---------------- #}
+{% if reconciliation %}
+  <div class="card border-0 shadow-sm mb-3 {% if reconciliation.status == 'MATCHED' %}border-start border-success border-4{% else %}border-start border-danger border-4{% endif %}" data-testid="reconciliation">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 mb-0">Reconciliation</h2>
+        {% if reconciliation.status == "MATCHED" %}<span class="badge text-bg-success">Matched</span>
+        {% else %}<span class="badge text-bg-danger">With variance</span>{% endif %}
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-2">
+          <thead><tr><th></th><th class="text-end">Expected</th><th class="text-end">Counted</th><th class="text-end">Variance</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td>Stock</td>
+              <td class="text-end">{{ reconciliation.expected_qty }}</td>
+              <td class="text-end">{{ reconciliation.counted_qty }}</td>
+              <td class="text-end {% if reconciliation.stock_variance < 0 %}rb-negative{% elif reconciliation.stock_variance > 0 %}rb-positive{% endif %}">{{ reconciliation.stock_variance|signed }}</td>
+              <td class="small text-body-secondary">{{ reconciliation.stock_variance|variance_label:"units" }}</td>
+            </tr>
+            <tr>
+              <td>Cash</td>
+              <td class="text-end">{{ reconciliation.expected_cash_cents|usd }}</td>
+              <td class="text-end">{{ reconciliation.counted_cash_cents|usd }}</td>
+              <td class="text-end {% if reconciliation.cash_variance_cents < 0 %}rb-negative{% elif reconciliation.cash_variance_cents > 0 %}rb-positive{% endif %}">{{ reconciliation.cash_variance_cents|signed_usd }}</td>
+              <td class="small text-body-secondary">{{ reconciliation.cash_variance_cents|variance_label:"cash" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {% if reconciliation.reason %}<p class="mb-1"><strong>Reason:</strong> {{ reconciliation.reason }}</p>{% endif %}
+      <p class="small text-body-secondary mb-0">Closed {{ day.closed_at|date:"Y-m-d H:i" }}. The day is read-only; expected totals were not changed by the count.</p>
+    </div>
+  </div>
+{% endif %}
 
+{# ---------------- Sales ---------------- #}
+<h2 class="rb-section-title">Sales</h2>
 {% if sales %}
-  <div class="table-responsive">
-    <table class="table table-sm">
-      <thead>
+  <div class="table-responsive card border-0 shadow-sm">
+    <table class="table table-sm mb-0">
+      <thead class="table-light">
         <tr>
+          <th>Time</th>
           <th>Customer</th>
-          <th>Quantity</th>
-          <th>Total (cents)</th>
-          <th>Payment (cents)</th>
+          <th class="text-end">Qty</th>
+          <th class="text-end">Total</th>
+          <th class="text-end">Cash paid</th>
           <th>Status</th>
           <th>By</th>
+          {% if can_correct %}<th></th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for sale in sales %}
-          <tr>
+          <tr class="{% if sale.status == 'REVERSED' %}rb-reversed{% endif %}">
+            <td>{{ sale.created_at|date:"H:i" }}</td>
             <td>{{ sale.customer.display_name }}</td>
-            <td>{{ sale.quantity }}</td>
-            <td>{{ sale.total_cents }}</td>
-            <td>{{ sale.payment.amount_cents }}</td>
-            <td>{{ sale.get_status_display }}</td>
-            <td>{{ sale.actor.username }}</td>
+            <td class="text-end">{{ sale.quantity }}</td>
+            <td class="text-end">{{ sale.total_cents|usd }}</td>
+            <td class="text-end">{{ sale.payment.amount_cents|usd }}</td>
+            <td class="rb-keep">
+              {% if sale.status == "REVERSED" %}<span class="badge text-bg-secondary">Reversed</span>
+              {% else %}<span class="badge text-bg-success">Posted</span>{% endif %}
+              {% if sale.replaces %}<span class="badge text-bg-info">Replacement</span>{% endif %}
+            </td>
+            <td class="rb-keep">{{ sale.actor.username }}</td>
+            {% if can_correct %}
+              <td class="rb-keep text-end">
+                {% if sale.status == "POSTED" %}<a class="btn btn-sm btn-outline-warning" href="{% url 'sale_correct_one' day.pk sale.pk %}">Correct</a>{% endif %}
+              </td>
+            {% endif %}
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% if corrections_count and is_supervisor %}
+    <p class="small text-body-secondary mt-2">{{ corrections_count }} correction{{ corrections_count|pluralize }} recorded. Reasons, actors and times are on the <a href="{% url 'day_audit' day.pk %}">audit trail</a>.</p>
+  {% endif %}
 {% else %}
   <p class="text-body-secondary">No sales yet.</p>
 {% endif %}
 
-{% if can_correct %}
-  <hr>
-  <h2 class="h6">Correct a sale</h2>
-
-  <form method="post" action="{% url 'sale_correct' day.pk %}" class="mb-4">
-    {% csrf_token %}
-
-    {% if correction_form.non_field_errors %}
-      <div class="alert alert-danger">
-        {{ correction_form.non_field_errors|join:" " }}
-      </div>
-    {% endif %}
-
-    {% for field in correction_form %}
-      {% if field.name != "request_token" %}
-        <div class="mb-2">
-          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-          {{ field }}
-          {% for error in field.errors %}
-            <div class="text-danger small">{{ error }}</div>
-          {% endfor %}
-        </div>
-      {% else %}
-        {{ field }}
-      {% endif %}
-    {% endfor %}
-
-    <button class="btn btn-warning" type="submit">Submit correction</button>
-  </form>
-{% endif %}
-
-<hr>
-<h2 class="h6">Correction history</h2>
-
-{% if corrections %}
-  <div class="table-responsive">
-    <table class="table table-sm">
-      <thead>
-        <tr>
-          <th>Original customer</th>
-          <th>Replacement customer</th>
-          <th>Reason</th>
-          <th>By</th>
-          <th>Time</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for correction in corrections %}
-          <tr>
-            <td>{{ correction.original_sale.customer.display_name }}</td>
-            <td>{{ correction.replacement_sale.customer.display_name }}</td>
-            <td>{{ correction.reason }}</td>
-            <td>{{ correction.actor.username }}</td>
-            <td>{{ correction.created_at|date:"H:i" }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+{% if correction_form.errors %}
+  {# Shown only when the list-style correction form (sale_correct) was posted with an error. #}
+  <div class="card border-0 shadow-sm mt-3">
+    <div class="card-body">
+      <h2 class="h6">Correct a sale</h2>
+      <form method="post" action="{% url 'sale_correct' day.pk %}" novalidate>
+        {% csrf_token %}
+        {% if correction_form.non_field_errors %}<div class="alert alert-danger">{{ correction_form.non_field_errors|join:" " }}</div>{% endif %}
+        {% for field in correction_form.visible_fields %}{% include "operations/includes/field.html" %}{% endfor %}
+        {% for field in correction_form.hidden_fields %}{{ field }}{% endfor %}
+        <button class="btn btn-warning" type="submit">Submit correction</button>
+      </form>
+    </div>
   </div>
-{% else %}
-  <p class="text-body-secondary">No corrections yet.</p>
 {% endif %}
 
-<hr>
-<h2 class="h6">Cash movements</h2>
-
-{% if cash_movements %}
-  <div class="table-responsive">
-    <table class="table table-sm">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Kind</th>
-          <th>Amount (cents)</th>
-          <th>Sale customer</th>
-          <th>By</th>
-          <th>Time</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for movement in cash_movements %}
-          <tr>
-            <td>{{ movement.seq }}</td>
-            <td>{{ movement.get_kind_display }}</td>
-            <td>{{ movement.delta_cents }}</td>
-            <td>
-              {% if movement.sale %}
-                {{ movement.sale.customer.display_name }}
-              {% else %}
-                —
-              {% endif %}
-            </td>
-            <td>{{ movement.actor.username }}</td>
-            <td>{{ movement.created_at|date:"H:i" }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% else %}
-  <p class="text-body-secondary">No cash movements yet.</p>
-{% endif %}
-
+{# ---------------- R3: reconcile ---------------- #}
 {% if can_reconcile %}
-  <hr>
-  <h2 class="h6">Close van day</h2>
-
-  <p class="text-body-secondary">
-    Expected stock: {{ available }} units
-  </p>
-
-  <form method="post" action="{% url 'day_reconcile' day.pk %}" class="mb-4">
-    {% csrf_token %}
-
-    {% if reconciliation_form.non_field_errors %}
-      <div class="alert alert-danger">
-        {{ reconciliation_form.non_field_errors|join:" " }}
-      </div>
-    {% endif %}
-
-    {% for field in reconciliation_form %}
-      <div class="mb-2">
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field }}
-        {% for error in field.errors %}
-          <div class="text-danger small">{{ error }}</div>
-        {% endfor %}
-      </div>
-    {% endfor %}
-
-    <button class="btn btn-danger" type="submit">Reconcile and close day</button>
-  </form>
-{% endif %}
-
-{% if reconciliation %}
-  <hr>
-  <h2 class="h6">Reconciliation result</h2>
-
-  <p>
-    Status: <strong>{{ reconciliation.get_status_display }}</strong>
-  </p>
-
-  <div class="table-responsive">
-    <table class="table table-sm">
-      <thead>
-        <tr>
-          <th></th>
-          <th>Expected</th>
-          <th>Counted</th>
-          <th>Variance</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>Stock (units)</td>
-          <td>{{ reconciliation.expected_qty }}</td>
-          <td>{{ reconciliation.counted_qty }}</td>
-          <td>{{ reconciliation.stock_variance }}</td>
-        </tr>
-        <tr>
-          <td>Cash (cents)</td>
-          <td>{{ reconciliation.expected_cash_cents }}</td>
-          <td>{{ reconciliation.counted_cash_cents }}</td>
-          <td>{{ reconciliation.cash_variance_cents }}</td>
-        </tr>
-      </tbody>
-    </table>
+  <h2 class="rb-section-title">End of day</h2>
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <h2 class="h6">Count the van and close the day</h2>
+      <p class="small text-body-secondary">Enter what is physically in the van and in the cash bag. Variance is counted minus expected. A difference needs a reason; the expected totals are never changed by the count.</p>
+      <form method="post" action="{% url 'day_reconcile' day.pk %}" id="reconcile-form"
+            data-expected-qty="{{ available }}" data-expected-cents="{{ expected_cash }}" novalidate>
+        {% csrf_token %}
+        {% if reconciliation_form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{{ reconciliation_form.non_field_errors|join:" " }}</div>
+        {% endif %}
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <div class="small text-body-secondary">Expected stock</div>
+            <div class="fs-5 mb-2">{{ available }} units</div>
+            {% include "operations/includes/field.html" with field=reconciliation_form.counted_qty %}
+            <div class="small" id="stock-variance" aria-live="polite"></div>
+          </div>
+          <div class="col-sm-6">
+            <div class="small text-body-secondary">Expected cash</div>
+            <div class="fs-5 mb-2">{{ expected_cash|usd }}</div>
+            {% include "operations/includes/field.html" with field=reconciliation_form.counted_cash %}
+            <div class="small" id="cash-variance" aria-live="polite"></div>
+          </div>
+        </div>
+        {% include "operations/includes/field.html" with field=reconciliation_form.reason %}
+        <button class="btn btn-danger" type="submit">Reconcile and close day</button>
+      </form>
+    </div>
   </div>
-
-  {% if reconciliation.reason %}
-    <p>Reason: {{ reconciliation.reason }}</p>
-  {% endif %}
 {% endif %}
+{% endblock %}
 
-<h2 class="h6">Stock movements</h2>
-{% if movements %}
-  <div class="table-responsive">
-    <table class="table table-sm">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Kind</th>
-          <th>Units</th>
-          <th>By</th>
-          <th>Time</th>
-        </tr>
-      </thead>
+{% block scripts %}
+<script>
+// Display-only helpers. The server recalculates every total and variance.
+(function () {
+  function money(cents) {
+    var sign = cents < 0 ? "\u2212" : "";
+    cents = Math.abs(cents);
+    return sign + "$" + Math.floor(cents / 100).toLocaleString("en-US") + "." + String(cents % 100).padStart(2, "0");
+  }
 
-      <tbody>
-        {% for m in movements %}
-          <tr>
-            <td>{{ m.seq }}</td>
-            <td>{{ m.get_kind_display }}</td>
-            <td>{{ m.delta_qty|stringformat:"+d" }}</td>
-            <td>{{ m.actor.username }}</td>
-            <td>{{ m.created_at|date:"H:i" }}</td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-{% else %}
-  <p class="text-body-secondary">No movements yet.</p>
-{% endif %}
+  var sale = document.getElementById("sale-form");
+  if (sale) {
+    var box = document.getElementById("sale-total");
+    var unit = parseInt(box.dataset.unitCents, 10);
+    var qty = sale.querySelector("[name=quantity]");
+    var cash = sale.querySelector("[name=cash_received]");
+    var base = box.textContent;
+    qty.addEventListener("input", function () {
+      var q = parseInt(qty.value, 10);
+      if (q > 0 && String(q) === qty.value.trim()) {
+        box.textContent = "Total: " + q + " \u00d7 " + money(unit) + " = " + money(q * unit) + ". Collect this full amount in cash.";
+        if (!cash.dataset.touched) { cash.value = ((q * unit) / 100).toFixed(2); }
+      } else {
+        box.textContent = base;
+      }
+    });
+    cash.addEventListener("input", function () { cash.dataset.touched = "1"; });
+  }
+
+  var rec = document.getElementById("reconcile-form");
+  if (rec) {
+    var expQty = parseInt(rec.dataset.expectedQty, 10);
+    var expCents = parseInt(rec.dataset.expectedCents, 10);
+    var cq = rec.querySelector("[name=counted_qty]");
+    var cc = rec.querySelector("[name=counted_cash]");
+    var sv = document.getElementById("stock-variance");
+    var cv = document.getElementById("cash-variance");
+    function show(el, diff, text) {
+      el.className = "small " + (diff < 0 ? "rb-negative" : diff > 0 ? "rb-positive" : "text-success");
+      el.textContent = text;
+    }
+    cq.addEventListener("input", function () {
+      var v = parseInt(cq.value, 10);
+      if (isNaN(v)) { sv.textContent = ""; return; }
+      var d = v - expQty;
+      show(sv, d, d === 0 ? "Matches expected stock" : (d < 0 ? "Short by " : "Over by ") + Math.abs(d) + " unit" + (Math.abs(d) === 1 ? "" : "s"));
+    });
+    cc.addEventListener("input", function () {
+      var v = Math.round(parseFloat(cc.value) * 100);
+      if (isNaN(v)) { cv.textContent = ""; return; }
+      var d = v - expCents;
+      show(cv, d, d === 0 ? "Matches expected cash" : (d < 0 ? "Short by " : "Over by ") + money(Math.abs(d)));
+    });
+  }
+})();
+</script>
 {% endblock %}

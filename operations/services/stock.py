@@ -5,7 +5,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from operations.permissions import is_supervisor
-from routebook.models import StockMovement, VanDay
+from routebook.models import CashMovement, StockMovement, VanDay
 
 from .errors import ServiceConflict, ServicePermissionError, ServiceValidationError
 
@@ -13,6 +13,14 @@ from .errors import ServiceConflict, ServicePermissionError, ServiceValidationEr
 def available_stock(day):
     """Units on the van: the sum of the day's stock ledger (TDD D-02, no cached counter)."""
     return day.stock_movements.aggregate(total=Sum("delta_qty"))["total"] or 0
+
+
+def expected_cash_cents(day):
+    """Cash the driver should hold: the sum of the day's cash ledger, in cents."""
+    return (
+        CashMovement.objects.filter(day=day).aggregate(total=Sum("delta_cents"))["total"]
+        or 0
+    )
 
 
 def load_stock(user, day_id, quantity):

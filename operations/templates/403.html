@@ -1,0 +1,11 @@
+{% extends "operations/base.html" %}
+{% block title %}Not allowed · RouteBook{% endblock %}
+{% block content %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <h1 class="h5">You do not have permission</h1>
+    <p class="text-body-secondary">Your role cannot open this page or perform this action. Nothing was changed.</p>
+    <a class="btn btn-outline-primary" href="{% url 'home' %}">Back to home</a>
+  </div>
+</div>
+{% endblock %}

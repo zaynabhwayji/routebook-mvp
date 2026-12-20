@@ -1,0 +1,106 @@
+{% extends "operations/base.html" %}
+{% load routebook_format %}
+{% block title %}Audit {{ day.van.code }} {{ day.day_date }} · RouteBook{% endblock %}
+{% block content %}
+<nav aria-label="breadcrumb"><ol class="breadcrumb small">
+  <li class="breadcrumb-item"><a href="{% url 'home' %}">Dashboard</a></li>
+  <li class="breadcrumb-item"><a href="{% url 'day_detail' day.pk %}">{{ day.van.code }} · {{ day.day_date }}</a></li>
+  <li class="breadcrumb-item active">Audit trail</li>
+</ol></nav>
+
+<h1 class="h4 mb-1">Audit trail</h1>
+<p class="text-body-secondary small">{{ day.van.code }} · {{ day.day_date }} · driver {{ day.driver.username }} · opened by {{ day.opened_by.username }} · status {{ day.get_status_display }}. Ledger rows are append-only: the database rejects any edit or delete.</p>
+
+<div class="row g-3 mb-2">
+  <div class="col-6"><div class="card shadow-sm rb-stat"><div class="card-body"><div class="small text-body-secondary">Expected stock (Σ stock ledger)</div><div class="rb-stat-value">{{ available }} units</div></div></div></div>
+  <div class="col-6"><div class="card shadow-sm rb-stat rb-cash"><div class="card-body"><div class="small text-body-secondary">Expected cash (Σ cash ledger)</div><div class="rb-stat-value">{{ expected_cash|usd }}</div></div></div></div>
+</div>
+
+<h2 class="rb-section-title">Stock ledger</h2>
+{% if stock_movements %}
+<div class="table-responsive card border-0 shadow-sm">
+  <table class="table table-sm mb-0" data-testid="stock-ledger">
+    <thead class="table-light"><tr><th>#</th><th>Time</th><th>Kind</th><th class="text-end">Units</th><th class="text-end">Balance</th><th>Sale</th><th>By</th></tr></thead>
+    <tbody>
+      {% for m in stock_movements %}
+        <tr>
+          <td>{{ m.seq }}</td>
+          <td>{{ m.created_at|date:"H:i:s" }}</td>
+          <td>{{ m.get_kind_display }}</td>
+          <td class="text-end {% if m.delta_qty < 0 %}rb-negative{% else %}rb-positive{% endif %}">{{ m.delta_qty|signed }}</td>
+          <td class="text-end">{{ m.balance }}</td>
+          <td>{% if m.sale %}{{ m.sale.customer.display_name }} · {{ m.sale.quantity }} units{% else %}—{% endif %}</td>
+          <td>{{ m.actor.username }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="text-body-secondary">No stock movements yet.</p>{% endif %}
+
+<h2 class="rb-section-title">Cash ledger</h2>
+{% if cash_movements %}
+<div class="table-responsive card border-0 shadow-sm">
+  <table class="table table-sm mb-0" data-testid="cash-ledger">
+    <thead class="table-light"><tr><th>#</th><th>Time</th><th>Kind</th><th class="text-end">Amount</th><th class="text-end">Balance</th><th>Sale</th><th>By</th></tr></thead>
+    <tbody>
+      {% for m in cash_movements %}
+        <tr>
+          <td>{{ m.seq }}</td>
+          <td>{{ m.created_at|date:"H:i:s" }}</td>
+          <td>{{ m.get_kind_display }}</td>
+          <td class="text-end {% if m.delta_cents < 0 %}rb-negative{% else %}rb-positive{% endif %}">{{ m.delta_cents|signed_usd }}</td>
+          <td class="text-end">{{ m.balance|usd }}</td>
+          <td>{% if m.sale %}{{ m.sale.customer.display_name }} · {{ m.sale.total_cents|usd }}{% else %}—{% endif %}</td>
+          <td>{{ m.actor.username }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}<p class="text-body-secondary">No cash movements yet.</p>{% endif %}
+
+<h2 class="rb-section-title">Corrections</h2>
+{% if corrections %}
+  {% for c in corrections %}
+    <div class="card border-0 shadow-sm mb-2" data-testid="correction">
+      <div class="card-body small">
+        <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+          <strong>Corrected by {{ c.actor.username }}</strong>
+          <span class="text-body-secondary">{{ c.created_at|date:"Y-m-d H:i:s" }}</span>
+        </div>
+        <div class="row g-2">
+          <div class="col-sm-6">
+            <div class="text-body-secondary">Original (reversed)</div>
+            <div>{{ c.original_sale.customer.display_name }} · {{ c.original_sale.quantity }} units · {{ c.original_sale.total_cents|usd }}</div>
+            <div class="text-body-secondary">by {{ c.original_sale.actor.username }} at {{ c.original_sale.created_at|date:"H:i:s" }} · {{ c.original_sale.get_status_display }}</div>
+          </div>
+          <div class="col-sm-6">
+            <div class="text-body-secondary">Replacement</div>
+            <div>{{ c.replacement_sale.customer.display_name }} · {{ c.replacement_sale.quantity }} units · {{ c.replacement_sale.total_cents|usd }}</div>
+            <div class="text-body-secondary">{{ c.replacement_sale.get_status_display }}</div>
+          </div>
+        </div>
+        <div class="mt-2"><strong>Reason:</strong> {{ c.reason }}</div>
+      </div>
+    </div>
+  {% endfor %}
+{% else %}<p class="text-body-secondary">No corrections.</p>{% endif %}
+
+<h2 class="rb-section-title">Reconciliation</h2>
+{% if reconciliation %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body small">
+    <p class="mb-2">Status <strong>{{ reconciliation.get_status_display }}</strong>, saved by {{ reconciliation.actor.username }} at {{ reconciliation.created_at|date:"Y-m-d H:i:s" }}.</p>
+    <table class="table table-sm mb-2">
+      <thead><tr><th></th><th class="text-end">Expected</th><th class="text-end">Counted</th><th class="text-end">Variance</th></tr></thead>
+      <tbody>
+        <tr><td>Stock</td><td class="text-end">{{ reconciliation.expected_qty }}</td><td class="text-end">{{ reconciliation.counted_qty }}</td><td class="text-end">{{ reconciliation.stock_variance|signed }}</td></tr>
+        <tr><td>Cash</td><td class="text-end">{{ reconciliation.expected_cash_cents|usd }}</td><td class="text-end">{{ reconciliation.counted_cash_cents|usd }}</td><td class="text-end">{{ reconciliation.cash_variance_cents|signed_usd }}</td></tr>
+      </tbody>
+    </table>
+    {% if reconciliation.reason %}<div><strong>Reason:</strong> {{ reconciliation.reason }}</div>{% endif %}
+  </div>
+</div>
+{% else %}<p class="text-body-secondary">Not reconciled yet.</p>{% endif %}
+{% endblock %}
