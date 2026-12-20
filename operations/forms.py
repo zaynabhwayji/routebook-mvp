@@ -51,6 +51,14 @@ class OpenDayForm(StyledForm):
         queryset=Product.objects.filter(active=True).order_by("sku")
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # In the one-van, one-product pilot, pre-select the only choice.
+        for name in ("van", "driver", "product"):
+            choices = list(self.fields[name].queryset[:2])
+            if len(choices) == 1:
+                self.fields[name].initial = choices[0].pk
+
 
 class LoadForm(StyledForm):
     # IntegerField rejects blanks, text and decimals such as "2.5".

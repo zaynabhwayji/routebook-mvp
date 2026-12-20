@@ -4,6 +4,18 @@ RouteBook is a web-based van sales and distribution management system designed f
 
 The project focuses on managing van stock loading, sales, cash payments, and daily reconciliation.
 
+## What the MVP does
+
+| Requirement | Who | What happens |
+|---|---|---|
+| **R1** Open and load a van day | Supervisor | Pick the van, driver and product, open today's day, and load the van once. A repeated load adds nothing. |
+| **R2** Record a sale with full cash payment | Assigned driver | Pick the shop and quantity; the server prices it and requires the exact cash. Sale, payment, stock and cash entries are saved together or not at all. Re-sending the same form never posts twice. |
+| **R4** Correct a wrong sale | Supervisor | Press **Correct** on a sale, enter the right quantity and a reason. The original stays visible as reversed, with compensating entries and a linked replacement. |
+| **R3** Reconcile and close | Supervisor | Enter the counted stock and cash. RouteBook shows expected, counted and the signed variance (counted − expected), requires a reason for any difference, and closes the day as **Matched** or **With variance**. |
+| Audit trail | Supervisor | Every stock and cash movement with running balance, actor and time, every correction with its reason, and the reconciliation snapshot. |
+
+The stock and cash ledgers are append-only: PostgreSQL triggers reject any edit or delete, and balances are always the sum of the ledger.
+
 ## Technology Stack
 
 - Python 3.12
@@ -43,7 +55,7 @@ This starts PostgreSQL 16, applies all migrations, loads the demo data and runs 
 To run the tests inside Docker:
 
 ```bash
-docker compose run --rm web python manage.py test routebook
+docker compose run --rm web python manage.py test
 ```
 
 ## Getting Started
@@ -149,6 +161,10 @@ Create a `.env` file in the project root directory (the same directory as `manag
 Add the following configuration:
 
 ```env
+SECRET_KEY=any-long-random-text
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+
 DB_NAME=routebook_db
 DB_USER=postgres
 DB_PASSWORD=your_postgresql_password
@@ -242,8 +258,10 @@ This deletes data, so it refuses to run unless `ROUTEBOOK_ENV=development`, `DEB
 ### 10. Run the Tests
 
 ```bash
-python manage.py test routebook
+python manage.py test
 ```
+
+This runs all 163 tests: database constraints and triggers (`routebook/tests`), the four services, every view, the PRD acceptance test E2E-01 (`operations/tests/test_e2e_views.py`) and the concurrency tests. GitHub Actions runs the same suite on every push and pull request (`.github/workflows/ci.yml`).
 
 Django creates a separate test database and deletes it afterwards, so your PostgreSQL user needs permission to create databases.
 
@@ -269,6 +287,19 @@ http://127.0.0.1:8000/
 
 Press `CTRL + C` to stop the development server.
 
+## Demo Walkthrough (PRD E2E-01)
+
+Use two browsers (or one normal and one private window) so the supervisor and driver can stay logged in at the same time.
+
+1. **Supervisor** (`supervisor_demo`): **Open new van day** → `VAN-01`, `driver_demo`, `DAIRY-01` → **Open day**. Load **20** units. The page shows 20 units and $0.00 expected cash.
+2. **Driver** (`driver_demo`): the open day appears straight after login. Record a sale to `SHOP-01` of **6** units; the cash fills in as **$30.00**. The page shows 14 units and $30.00.
+3. **Supervisor**: refresh the day, press **Correct** on the sale, enter **5** units, **$25.00** and the reason *Quantity entered incorrectly*. The page shows 15 units and $25.00; the original sale shows as reversed.
+4. **Supervisor**: open **Audit trail** to see stock +20 −6 +6 −5 and cash +$30 −$30 +$25, with the reason, actor and time.
+5. **Supervisor**: under **End of day**, enter **14** units and **$20.00**. The form shows "short by 1 unit" and "short by $5.00". Closing without a reason is refused; add *Physical count/cash shortage under review* and close. The day is **Closed · With variance** with −1 unit and −$5.00.
+6. **Abuse checks**: as the driver, try to post another sale (refused, the day is closed); a driver cannot open the correction or audit pages (403).
+
+To run the demo again, run `python manage.py reset_routebook_demo --yes-delete-demo-data` (development only).
+
 **Note:** The project uses PostgreSQL as its database. Each developer must configure their own local PostgreSQL database and `.env` file before running database-related commands.
 
 ## Project Structure
@@ -283,13 +314,28 @@ routebook-mvp/
 │   ├── asgi.py
 │   └── wsgi.py
 │
-├── routebook/
+├── routebook/                 # data model (owner of the schema)
 │   ├── management/commands/   # seed_routebook_demo, reset_routebook_demo
 │   ├── migrations/            # schema, role groups, ledger triggers
-│   ├── tests/
+│   ├── tests/                 # constraint, trigger and command tests
 │   ├── admin.py
 │   ├── apps.py
 │   └── models.py
+│
+├── operations/                # the application (R1–R4)
+│   ├── services/              # open_day, load_stock, post_cash_sale, correct_sale, close_day
+│   ├── templates/             # server-rendered pages (Bootstrap 5.3)
+│   ├── templatetags/          # USD and signed-number formatting
+│   ├── static/operations/     # stylesheet
+│   ├── tests/                 # service, view, E2E-01 and concurrency tests
+│   ├── forms.py
+│   ├── permissions.py
+│   ├── urls.py
+│   └── views.py
+│
+├── docs/                      # reviews, contributions, test evidence
+├── .github/workflows/ci.yml   # GitHub Actions: check + tests on PostgreSQL 16
+├── docker/ · Dockerfile · docker-compose.yml
 │
 ├── .env.example
 ├── .gitignore

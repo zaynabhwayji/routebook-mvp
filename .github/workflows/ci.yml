@@ -1,0 +1,68 @@
+# RB-15: run the checks and the whole test suite against PostgreSQL 16
+# on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: routebook
+          POSTGRES_USER: routebook_user
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U routebook_user -d routebook"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+
+    env:
+      SECRET_KEY: ci-only-secret-key
+      DEBUG: "True"
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      DB_NAME: routebook
+      DB_USER: routebook_user
+      DB_PASSWORD: ci-only-password
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      ROUTEBOOK_ENV: development
+      ROUTEBOOK_DEMO_SUPERVISOR_PASSWORD: ci-supervisor-pass
+      ROUTEBOOK_DEMO_DRIVER_PASSWORD: ci-driver-pass
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Django system check
+        run: python manage.py check
+
+      - name: No missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Migrate and seed a fresh database
+        run: |
+          python manage.py migrate --noinput
+          python manage.py seed_routebook_demo
+
+      - name: Run all tests
+        run: python manage.py test --verbosity 2

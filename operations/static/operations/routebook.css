@@ -104,3 +104,7 @@ main.container {
     font-size: 1.6rem;
   }
 }
+
+/* Bootstrap tables set the cell colour; keep the variance colours visible. */
+.table td.rb-negative { color: #b02a37 !important; }
+.table td.rb-positive { color: #146c43 !important; }
